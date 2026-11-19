@@ -1,0 +1,10 @@
+{
+  "name": "web-osu-mania",
+  "version": "1.0.0",
+  "description": "Juego web estilo osu!mania 4K en Canvas y JavaScript vanilla",
+  "type": "module",
+  "scripts": {
+    "check": "node check-songs.mjs",
+    "test": "node check-songs.mjs"
+  }
+}

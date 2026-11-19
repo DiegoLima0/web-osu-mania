@@ -15,7 +15,7 @@ let song = null, charts = [], chartIdx = 0, audio = null, engine = null, hitBuf 
 let t0 = 0, audioStarted = false, pausedAt = 0, rebinding = -1;
 const vid = $('bgvideo');
 let videoFailed = false, previewing = null, previewToken = 0, hoverTimer = 0;
-const audios = new Map(), hitBufs = new Map(), chartCache = new Map();
+const audios = new Map(), hitBufs = new Map(), chartCache = new Map(), soundBanks = new Map();
 const pressed = [false, false, false, false];
 const url = (s, f) => encodeURI(`${s.folder}/${f}`);
 
@@ -497,16 +497,121 @@ function syncVideo(raw) {
 }
 
 function initAudioCtx() { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); }
-function loadHit(s) {
-  hitBuf = hitBufs.get(s.id) || null;
-  if (hitBuf) return;
-  fetch(url(s, s.hitsound)).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((d) => { hitBufs.set(s.id, d); if (song === s) hitBuf = d; }).catch(() => {});
+
+async function decodeAudioFile(pathUrl) {
+  try {
+    const res = await fetch(pathUrl);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return await actx.decodeAudioData(buf);
+  } catch {
+    return null;
+  }
 }
-function playHit() {
-  if (!hitBuf || !actx) return;
-  const src = actx.createBufferSource(), g = actx.createGain();
-  src.buffer = hitBuf; g.gain.value = set.sfxVol / 100;
-  src.connect(g).connect(actx.destination); src.start();
+
+async function loadHit(s) {
+  initAudioCtx();
+  if (soundBanks.has(s.id)) return soundBanks.get(s.id);
+  const bank = new Map();
+  soundBanks.set(s.id, bank);
+
+  // 1. Sonido base normal de la canción
+  const defaultHit = s.hitsound || 'soft-hitnormal.wav';
+  const normalBuf = await decodeAudioFile(url(s, defaultHit));
+  if (normalBuf) {
+    bank.set('normal', normalBuf);
+    bank.set(defaultHit.toLowerCase(), normalBuf);
+    hitBuf = normalBuf;
+  }
+
+  // 2. Muestras de sonido adicionales estándar y personalizadas de los mapas
+  const sampleNames = new Set([
+    'soft-hitwhistle.wav',
+    'soft-hitfinish.wav',
+    'soft-hitclap.wav',
+  ]);
+
+  try {
+    const chartList = await loadCharts(s);
+    for (const c of chartList) {
+      if (c.customSamples) {
+        for (const smp of c.customSamples) sampleNames.add(smp);
+      }
+    }
+  } catch {}
+
+  await Promise.all(
+    Array.from(sampleNames).map(async (name) => {
+      const key = name.toLowerCase();
+      if (bank.has(key)) return;
+      const buf = await decodeAudioFile(url(s, name));
+      if (buf) {
+        bank.set(key, buf);
+        if (key === 'soft-hitwhistle.wav') bank.set('whistle', buf);
+        if (key === 'soft-hitfinish.wav') bank.set('finish', buf);
+        if (key === 'soft-hitclap.wav') bank.set('clap', buf);
+      }
+    })
+  );
+
+  return bank;
+}
+
+function playHit(note = null) {
+  if (!actx || !song) return;
+  const bank = soundBanks.get(song.id);
+  const baseBuf = bank?.get('normal') || hitBuf;
+
+  const playBuffer = (buf, volMultiplier = 1) => {
+    if (!buf) return;
+    try {
+      const src = actx.createBufferSource();
+      const g = actx.createGain();
+      src.buffer = buf;
+      const volume = Math.max(0, Math.min(1, (set.sfxVol / 100) * volMultiplier));
+      g.gain.value = volume;
+      src.connect(g).connect(actx.destination);
+      src.start();
+    } catch {}
+  };
+
+  if (!note || !bank) {
+    if (baseBuf) playBuffer(baseBuf, 1);
+    return;
+  }
+
+  const volMul = note.sampleVolume > 0 ? note.sampleVolume / 100 : 1;
+  let played = false;
+
+  // 1. Si la nota tiene un instrumento de percusión personalizado (ej. tom1.wav, clap.wav)
+  if (note.customSample) {
+    const customBuf = bank.get(note.customSample.toLowerCase());
+    if (customBuf) {
+      playBuffer(customBuf, volMul);
+      played = true;
+    }
+  }
+
+  // 2. Si no tiene instrumento personalizado, verificar adiciones estándar de osu! (whistle, finish, clap)
+  if (!played && note.hitSound) {
+    if ((note.hitSound & 2) && bank.has('whistle')) {
+      playBuffer(bank.get('whistle'), volMul);
+      played = true;
+    }
+    if ((note.hitSound & 4) && bank.has('finish')) {
+      playBuffer(bank.get('finish'), volMul);
+      played = true;
+    }
+    if ((note.hitSound & 8) && bank.has('clap')) {
+      playBuffer(bank.get('clap'), volMul);
+      played = true;
+    }
+  }
+
+  // 3. Si no sonó ningún efecto especial, reproducir el golpe base normal
+  if (!played && baseBuf) {
+    playBuffer(baseBuf, volMul);
+  }
 }
 
 // ---------- Ajustes ----------
@@ -613,6 +718,7 @@ async function startGame() {
     await Promise.all([
       waitFor(audio, 'canplaythrough', () => audio.readyState >= 3),
       videoOn() ? waitFor(vid, 'canplay', () => vid.readyState >= 3) : null,
+      loadHit(song),
     ]);
     audioStarted = false; t0 = performance.now() + 2000; // 2 s de cuenta previa
     $('loading').classList.add('hidden');
@@ -622,9 +728,73 @@ async function startGame() {
   }
 }
 
-function stopAudio() { if (audio) { audio.pause(); audio.currentTime = 0; } stopVideo(); }
-function pause() { if (screen !== 'playing') return; pausedAt = performance.now(); audio.pause(); vid.pause(); show('paused'); }
-function resume() { if (screen !== 'paused') return; if (document.activeElement?.blur) document.activeElement.blur(); t0 += performance.now() - pausedAt; if (audioStarted) audio.play(); show('playing'); }
+let isResuming = false;
+let resumeTimer = null;
+
+function cancelResumeCountdown() {
+  if (!isResuming) return;
+  clearTimeout(resumeTimer);
+  isResuming = false;
+  const cdEl = $('resume-countdown');
+  if (cdEl) {
+    cdEl.classList.add('hidden');
+    cdEl.classList.remove('countdown-pop');
+  }
+  show('paused');
+}
+
+function stopAudio() {
+  cancelResumeCountdown();
+  if (audio) { audio.pause(); audio.currentTime = 0; }
+  stopVideo();
+}
+function pause() {
+  if (screen !== 'playing') return;
+  cancelResumeCountdown();
+  pausedAt = performance.now();
+  audio.pause();
+  vid.pause();
+  show('paused');
+}
+function resume() {
+  if (screen !== 'paused' && !isResuming) return;
+  if (isResuming) return;
+  if (document.activeElement?.blur) document.activeElement.blur();
+
+  isResuming = true;
+  $('screen-pause').classList.add('hidden');
+  document.body.classList.add('playing'); // oculta el mouse mientras colocas los dedos
+
+  const cdEl = $('resume-countdown');
+  const countTicks = ['3', '2', '1'];
+  let tickIndex = 0;
+
+  const showTick = () => {
+    if (!isResuming) return;
+    if (tickIndex < countTicks.length) {
+      if (cdEl) {
+        cdEl.textContent = countTicks[tickIndex];
+        cdEl.classList.remove('hidden', 'countdown-pop');
+        void cdEl.offsetWidth; // reiniciar animación css
+        cdEl.classList.add('countdown-pop');
+      }
+      playHit(); // feedback de sonido en cada número de la cuenta
+      tickIndex++;
+      resumeTimer = setTimeout(showTick, 600);
+    } else {
+      if (cdEl) {
+        cdEl.classList.add('hidden');
+        cdEl.classList.remove('countdown-pop');
+      }
+      isResuming = false;
+      t0 += performance.now() - pausedAt;
+      if (audioStarted) audio.play();
+      show('playing');
+    }
+  };
+
+  showTick();
+}
 function endGame() {
   stopAudio(); const st = engine.stats();
   $('res-rank').textContent = st.rank;
@@ -699,6 +869,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     e.preventDefault();
     if (document.activeElement?.blur) document.activeElement.blur();
+    if (isResuming) {
+      cancelResumeCountdown();
+      return;
+    }
     if (screen === 'playing') {
       // Si la canción ya pasó sus notas o está terminando, saltar inmediatamente a resultados
       if (engine && songTime() >= engine.lastTime - 300) endGame();
@@ -718,15 +892,30 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   if (e.repeat) return;
   pressed[col] = true;
-  if (screen === 'playing' && engine) { if (engine.press(col, songTime(e.timeStamp))) playHit(); }
+  if (isResuming) {
+    playHit(); // permite colocar y probar los dedos durante la cuenta atrás
+    return;
+  }
+  if (screen === 'playing' && engine) {
+    const hitNote = engine.press(col, songTime(e.timeStamp));
+    if (hitNote) playHit(hitNote);
+  }
 });
 window.addEventListener('keyup', (e) => {
   const col = set.keys.indexOf(e.code);
   if (col < 0) return;
   pressed[col] = false;
-  if (screen === 'playing' && engine && engine.release(col, songTime(e.timeStamp))) playHit();
+  if (isResuming) return;
+  if (screen === 'playing' && engine) {
+    const relNote = engine.release(col, songTime(e.timeStamp));
+    if (relNote) playHit(relNote);
+  }
 });
-window.addEventListener('blur', () => { pressed.fill(false); pause(); });
+window.addEventListener('blur', () => {
+  pressed.fill(false);
+  if (isResuming) cancelResumeCountdown();
+  else pause();
+});
 
 // ---------- Bucle principal ----------
 function resize() {
@@ -740,14 +929,14 @@ function resize() {
 
 function frame() {
   const L = resize();
-  if (screen === 'playing' && engine) {
+  if (screen === 'playing' && engine && !isResuming) {
     syncClock();
     syncVideo(rawTime());
     const t = songTime();
     engine.update(t);
     draw(ctx, { L, skin, set, pressed, engine, t, mode: 'play', speedToast });
     if (engine.isFinished(t)) endGame();
-  } else if (screen === 'paused' && engine) {
+  } else if ((screen === 'paused' || isResuming) && engine) {
     draw(ctx, { L, skin, set, pressed, engine, t: songTime(pausedAt), mode: 'play', speedToast });
   } else if (screen === 'ready') {
     draw(ctx, { L, skin, set, pressed, demo, mode: 'preview', speedToast });

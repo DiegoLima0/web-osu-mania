@@ -103,19 +103,19 @@ export class Engine {
     return g === 'miss' ? null : n;
   }
 
-  // Devuelve true si se completó una nota larga (para el sonido).
+  // Devuelve la nota si se completó una nota larga (para el sonido) o null.
   release(col, t) {
     this.keyDown[col] = false;
     const n = this.holdingNote[col];
-    if (!n) return false;
+    if (!n) return null;
     this.holdingNote[col] = null; n.holding = false;
     const early = n.end - t;
-    if (early > this.w[50]) { n.broken = true; this.pending.push(n); return false; } // soltada en el cuerpo
+    if (early > this.w[50]) { n.broken = true; this.pending.push(n); return null; } // soltada en el cuerpo
     // En osu!mania ScoreV1 soltar después del final no penaliza con miss
     const tailErr = early < 0 ? 0 : early;
     const g = judgeHold(n.h, tailErr, this.w);
     n.done = true; this.record(g, t);
-    return true;
+    return n;
   }
 
   update(t) {

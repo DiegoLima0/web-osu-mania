@@ -1,27 +1,64 @@
 # web-osu-mania
 
-Un juego tipo **osu!mania (4K)** que corre en el navegador. Elige una canción, ajusta las opciones y juega.
+Un juego tipo **osu!mania (4K)** que corre directamente en el navegador. Elige una canción, ajusta las opciones y juega.
 
-**Jugar:** abre `index.html` con Live Server (VS Code) o desde GitHub Pages.
+**Jugar:** abre `index.html` con Live Server (VS Code) o directamente desde [GitHub Pages](https://diegolima0.github.io/web-osu-mania/).
 
-## Controles
+---
 
-- Teclas por defecto: **D F J K** (se pueden cambiar en la pantalla de ajustes).
-- `Esc`: pausar.
+## Controles y Jugabilidad
 
-## Ajustes
+- **Teclas por defecto:** **D F J K** (totalmente configurables en la pantalla de ajustes).
+- **Pausa / Reanudar:** Tecla `Esc`.
+- **Cuenta atrás de despausa:** Al reanudar una partida pausada, se muestra una cuenta regresiva de 3 segundos (3, 2, 1) con vista al campo congelado para que puedas colocar y probar los dedos en el teclado antes de que la música y las notas continúen.
+- **Cambio de velocidad en partida:** `F3` (bajar velocidad) / `F4` (subir velocidad), idéntico a osu!mania.
+- **Navegación en el menú:** Flechas `▲` / `▼` o `◀` / `▶`, rueda del mouse, o teclas `Re Pág` / `Av Pág` para pasar entre páginas del carrusel.
+- **Vista previa de canciones:** Botón `▶` / `⏸` directo en cada tarjeta de canción (estilo osu!) o en la barra inferior del reproductor.
+- **Control de volumen con protección:** El volumen inicia en 2% con una advertencia de seguridad para evitar saltos bruscos de volumen en la primera interacción.
 
-Velocidad, volumen de música y de golpes, oscurecer fondo, opacidad del campo, offset de audio, video de fondo (solo si la canción tiene), dirección (abajo/arriba) y teclas. Se guardan en el navegador.
+---
+
+## Ajustes y Opciones
+
+Velocidad de caída, volumen de música, volumen de efectos (hitsounds), oscurecer fondo (Background Dim), opacidad del campo, offset de audio (ms), video de fondo (activable/desactivable en canciones con video), dirección de caída (hacia abajo o hacia arriba) y reasignación de teclas. Todo se guarda automáticamente en el navegador (`localStorage`).
+
+---
 
 ## Puntuación
 
-Sigue las reglas de osu!mania (ScoreV1): máximo 1.000.000 puntos (mitad base, mitad bono que se reinicia con cada miss), precisión con MAX/300/200/100/50, y cada nota larga cuenta como un solo juicio según el error de cabeza y cola. Fuente: wiki de osu!.
+Sigue las reglas oficiales de **osu!mania (ScoreV1)**:
+- Máximo **1.000.000 de puntos** (500.000 puntos base + 500.000 puntos de bono que se reinician al cometer un Miss).
+- Niveles de precisión: **MAX**, **300**, **200**, **100**, **50** y **Miss**.
+- Las notas largas (LN) se evalúan como un único juicio según la precisión de la cabeza y la cola.
+- Gráficos de juicio posicionados por encima del contador de combo para óptima visibilidad.
 
-## Agregar canciones
+---
 
-1. Copia la carpeta del mapa (con `.osu`, audio, fondo, video y `soft-hitnormal.wav`) al repositorio.
-2. Añade una entrada en `songs.js` con sus dificultades (`charts`). Solo se admiten mapas **mania 4K**; los de otros modos se ignoran.
-3. La vista previa usa el `PreviewTime` del `.osu`, y el video (opcional) se sincroniza con su offset.
+## Efectos Especiales y Percusión (Hitsounds)
+
+El motor cuenta con un sistema dinámico de **Hitsounds**:
+- Lee los eventos de sonido asignados a cada nota en los archivos `.osu`.
+- Reproduce muestras de percusión personalizadas (`tom1`, `clap`, `Hat Close`, sintetizadores, etc.) con Web Audio API en tiempo real y volumen proporcional.
+- En notas estándar, aplica el sonido base (`soft-hitnormal.wav`) o las adiciones clásicas de osu! (`whistle`, `finish`, `clap`).
+
+---
+
+## Agregar y Validar Canciones
+
+El proyecto incluye una herramienta de validación automática:
+
+```powershell
+node check-songs.mjs
+```
+
+1. Copia la carpeta descargada del mapa al proyecto.
+2. Ejecuta `node check-songs.mjs` en tu terminal. El script comprobará:
+   - Que los archivos de audio y fondo existan.
+   - Que los videos estén en formato `.mp4` (alerta si hay videos `.avi` que requieran conversión).
+   - Filtra y extrae automáticamente las **dificultades Mania 4K** (descartando Standard, Taiko, Catch o 7K).
+   - Genera el bloque de código listo para copiar y pegar en `songs.js`.
+
+---
 
 ## Créditos de las canciones
 
@@ -31,65 +68,73 @@ Sigue las reglas de osu!mania (ScoreV1): máximo 1.000.000 puntos (mitad base, m
    - **Dificultades:** Normal, Your voice is...
    - **Recursos:** Audio original e ilustración oficial.
 
-2. **"Smells Like Teen Spirit"**
-   - **Artista:** Nirvana
-   - **Mapeador:** [D0m1n0usGamedev](https://osu.ppy.sh/beatmapsets/2356808#mania/5075702)
-   - **Dificultad:** Insane
-   - **Recursos:** Video musical oficial de Nirvana y audio original.
+2. **"NIGHT DANCER (Cut Ver.)"**
+   - **Artista:** imase
+   - **Mapeador:** [Slowpoke104](https://osu.ppy.sh/beatmapsets/2597490#mania/6182181)
+   - **Dificultades:** Shark's Easy, Flyer's Beginner, MiuOtter's Normal, Dereck's Hard, Insane, Marlboro
+   - **Recursos:** Audio oficial e ilustración de portada.
 
-3. **"Smells Like Teen Spirit" (Neco Arc Cover)**
-   - **Artista:** neco arc plays / Cover de Neco Arc (Melty Blood / Tsukihime)
-   - **Mapeador:** [_zetsubou](https://osu.ppy.sh/beatmapsets/1642898#mania/3353459)
-   - **Dificultad:** WTF NECO ARC IS LOST DEDICATED
-   - **Recursos:** Audio del cover de Neco Arc y fondo oficial del mapa.
+3. **"Hai Yorokonde" (はい よろこんで)**
+   - **Artista:** Kocchi no Kento (こっちのけんと)
+   - **Mapeador:** [Nicknem_](https://osu.ppy.sh/beatmapsets/2206788#mania/4673449)
+   - **Dificultades:** Sava's Normal, Hard, My Pleasure
+   - **Recursos:** Video musical oficial animado (MP4) y audio oficial.
 
-4. **"Breed"**
-   - **Artista:** Nirvana
-   - **Mapeador:** [epic man 2](https://osu.ppy.sh/beatmapsets/2505885#mania/5517449)
-   - **Dificultad:** roblox sexo
-   - **Recursos:** Audio oficial del álbum *Nevermind* y fondo personalizado.
-
-5. **"Dubidubidu (Cut Ver.)"**
+4. **"Dubidubidu (Cut Ver.)"**
    - **Artista:** Christell (Christell Rodríguez)
    - **Mapeador:** [Kibitz](https://osu.ppy.sh/beatmapsets/2105540#mania/4417924)
    - **Dificultades:** catJAM, Hard Jam, Insane Jam, Moca's Advanced Jam, Normal Jam
    - **Recursos:** Audio original y fondo catJAM.
 
-6. **"World's Smallest Violin"**
+5. **"World's Smallest Violin"**
    - **Artista:** AJR
    - **Mapeador:** [Carpihat](https://osu.ppy.sh/beatmapsets/2168512#mania/4575684)
    - **Dificultades:** YuEast's Hard, Magnificent World of the Violin
    - **Recursos:** Audio original y fondo Mr. Krabs.
 
-7. **"Static"**
+6. **"Static"**
    - **Artista:** FLAVOR FOLEY
    - **Mapeador:** [Monoseul](https://osu.ppy.sh/beatmapsets/2383590#mania/5153607)
    - **Dificultades:** It's Easy!, It's Normal!, It's Johno's Hard!, It's Insane!, It's me!
-   - **Recursos:** Video y audio original.
+   - **Recursos:** Video oficial y audio original.
 
-8. **"Houkago Mermaid" (放課後マーメイド)**
+7. **"Houkago Mermaid" (放課後マーメイド)**
    - **Artista:** Shigure Ui (しぐれうい)
    - **Mapeador:** [Ainer](https://osu.ppy.sh/beatmapsets/2551742#mania/5661343)
    - **Dificultades:** The Title is After School Mermaid
    - **Recursos:** MV original y audio oficial.
 
-9. **"Wishing Umbrella"**
+8. **"Wishing Umbrella"**
    - **Artista:** Shigure Ui (しぐれうい)
    - **Mapeador:** [Gsuncraft](https://osu.ppy.sh/beatmapsets/2563159#mania/5878157)
    - **Dificultades:** Insane, AelSan's Umbrella and You Daisuki
    - **Recursos:** Video musical original y fondo por Gsuncraft.
 
+9. **"Shinkakei Sketch" (シンカケイ・スケッチ)**
+   - **Artista:** Shigure Ui (しぐれうい)
+   - **Mapeador:** [[GB]AelSan](https://osu.ppy.sh/beatmapsets/1809475#mania/3711737)
+   - **Dificultades:** kira-kira days (Collab with Hylotl)
+   - **Recursos:** Audio oficial e ilustración oficial.
+
 10. **"UNA ALARM"**
-   - **Artista:** Maro Note (feat. Otomachi Una)
-   - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2543663#mania/5633120)
-   - **Dificultades:** How to wake up (Advanced, Another, Hyper, Intermediate method)
-   - **Recursos:** Video oficial y audio.
+    - **Artista:** Maro Note (feat. Otomachi Una)
+    - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2543663#mania/5633120)
+    - **Dificultades:** How to wake up (Advanced, Another, Hyper, Intermediate method)
+    - **Recursos:** Video oficial y audio.
 
 11. **"Idol" (アイドル)**
-   - **Artista:** YOASOBI
-   - **Mapeador:** [Akasha-](https://osu.ppy.sh/beatmapsets/1982752#mania/4117650)
-   - **Dificultades:** Easy, Normal, CS' Hard, CS' Insane, (L)ove (I)n (E)ternity
-   - **Recursos:** Video oficial (Oshi no Ko / Doga Kobo), fondos BG1 a BG5 por dificultad.
+    - **Artista:** YOASOBI
+    - **Mapeador:** [Akasha-](https://osu.ppy.sh/beatmapsets/1982752#mania/4117650)
+    - **Dificultades:** Easy, Normal, CS' Hard, CS' Insane, (L)ove (I)n (E)ternity
+    - **Recursos:** Video oficial (Oshi no Ko / Doga Kobo), fondos BG1 a BG5 por dificultad y hitsounds personalizados.
+
+12. **"Catcher in the Ui"**
+    - **Artista:** Shigure Ui (しぐれうi)
+    - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2274474#mania/4847385)
+    - **Dificultades:** Waiting in the Wheat Field | Toko's Hard, Catch Ui or Lose Her Forever! | Insane
+    - **Recursos:** Video oficial animado (MP4), audio oficial y set completo de percusión/hitsounds personalizados.
+
+---
 
 ## Créditos del juego y recursos
 

@@ -1,4 +1,4 @@
-// Lee un archivo .osu: notas, OD, teclas y metadatos (vista previa, video, nombre de dificultad).
+// Lee un archivo .osu: notas, OD, teclas, metadatos y efectos de sonido (hitsounds).
 export function parseOsu(text) {
   let section = '', od = 5, keys = 4;
   const meta = { mode: 0, previewTime: -1, title: '', artist: '', creator: '', version: '', video: null, videoOffset: 0, background: null };
@@ -31,12 +31,37 @@ export function parseOsu(text) {
       }
     } else if (section === '[HitObjects]') raw.push(line.split(','));
   }
+  const customSamples = new Set();
   const notes = raw.map((p) => {
     const x = parseInt(p[0]), time = parseInt(p[2]), type = parseInt(p[3]);
     const isLN = (type & 128) !== 0;
     const end = isLN ? parseInt((p[5] || '').split(':')[0]) : time;
-    return { col: Math.min(keys - 1, Math.floor((x * keys) / 512)), time, end, isLN };
+    const hitSound = parseInt(p[4]) || 0;
+
+    // hitSample: normalSet:additionSet:index:volume:filename
+    let sampleStr = isLN ? (p[5] || '').split(':').slice(1).join(':') : (p[5] || '');
+    const sParts = sampleStr.split(':');
+    const customSample = sParts[4] ? sParts[4].trim() : '';
+    const sampleVolume = parseInt(sParts[3]) || 0;
+    if (customSample) customSamples.add(customSample);
+
+    return {
+      col: Math.min(keys - 1, Math.floor((x * keys) / 512)),
+      time,
+      end,
+      isLN,
+      hitSound,
+      customSample,
+      sampleVolume,
+    };
   });
   notes.sort((a, b) => a.time - b.time || a.col - b.col);
-  return { notes, od, keys, meta, lnCount: notes.filter((n) => n.isLN).length };
+  return {
+    notes,
+    od,
+    keys,
+    meta,
+    lnCount: notes.filter((n) => n.isLN).length,
+    customSamples: Array.from(customSamples),
+  };
 }
