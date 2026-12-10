@@ -8,6 +8,7 @@ export const DEFAULTS = {
   fieldOpacity: 55,   // 0-100 (opacidad del campo de juego)
   offset: 0,          // ms
   video: true,        // video de fondo (si la canción tiene)
+  videoOffsets: {},   // ajuste fino de video por canción (ms)
   scroll: 'down',     // 'down' | 'up'
   keys: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'],
 };
@@ -24,6 +25,7 @@ export function loadSettings() {
       saveSettings(s);
     }
     if (!Array.isArray(s.keys) || s.keys.length !== 4) s.keys = [...DEFAULTS.keys];
+    if (!s.videoOffsets || typeof s.videoOffsets !== 'object') s.videoOffsets = {};
     return s;
   } catch { return { ...DEFAULTS, keys: [...DEFAULTS.keys] }; }
 }

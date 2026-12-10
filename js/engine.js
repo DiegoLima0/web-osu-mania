@@ -35,9 +35,10 @@ export function judgeHold(h, tail, w) {
 }
 
 export class Engine {
-  constructor(notes, od, keys = 4) {
+  constructor(notes, od, keys = 4, svMap = null) {
     this.w = windows(od);
     this.keys = keys;
+    this.svMap = svMap;
     this.notes = notes.map((n) => ({ ...n, head: null, h: 0, holding: false, broken: false, done: false, touched: false }));
     this.cols = Array.from({ length: keys }, () => []);
     this.notes.forEach((n) => this.cols[n.col].push(n));

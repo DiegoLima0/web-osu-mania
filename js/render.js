@@ -1,4 +1,6 @@
 // Dibujo del campo de juego en canvas.
+import { svAt } from './parser.js';
+
 const SCROLL_CONST = 11485; // ms de caída = SCROLL_CONST / velocidad (igual que osu!lazer)
 const GRADE_COLORS = { max: '#9ff3ff', 300: '#7fd6ff', 200: '#7dff9a', 100: '#ffe27a', 50: '#ffa05a', miss: '#ff4d6d' };
 
@@ -63,15 +65,16 @@ export function layout(W, H, set) {
   return { W, H, scale, laneW, colGap, fieldW, x0, hitY, dir, pxPerMs: (dist * set.speed) / SCROLL_CONST, size };
 }
 
-const yAt = (L, time, t) => L.hitY - L.dir * (time - t) * L.pxPerMs;
+const yAt = (L, svTarget, svNow) => L.hitY - L.dir * (svTarget - svNow) * L.pxPerMs;
 const cx = (L, col) => L.x0 + col * (L.laneW + (L.colGap || 0)) + L.laneW / 2;
 
-function drawNote(ctx, L, skin, n, t) {
+function drawNote(ctx, L, skin, n, svNow) {
   const x = cx(L, n.col), bodyW = Math.round(L.size * 0.82);
   const failed = n.broken || n.head === 'miss';
+  const svHead = n.svTime !== undefined ? n.svTime : n.time;
   if (!n.isLN) {
     if (n.done && !failed) return;
-    const y = yAt(L, n.time, t);
+    const y = yAt(L, svHead, svNow);
     if (y < -L.size || y > L.H + L.size) return;
     ctx.globalAlpha = failed ? 0.35 : 1;
     ctx.drawImage(skin.notes[n.col], x - L.size / 2, y - L.size / 2, L.size, L.size);
@@ -79,46 +82,59 @@ function drawNote(ctx, L, skin, n, t) {
     return;
   }
   if (n.done && !failed) return; // nota larga completada: desaparece
-  const yTail = yAt(L, n.end, t);
-  const yHead = yAt(L, n.time, t);
+  const svTail = n.svEnd !== undefined ? n.svEnd : n.end;
+  const yTail = yAt(L, svTail, svNow);
+  const yHead = yAt(L, svHead, svNow);
 
   if (L.dir === 1) { // Caída hacia abajo (Downscroll)
     // Si la cola ya llegó o pasó la línea de juicio, la nota terminó
     if (yTail >= L.hitY) return;
     // La base del cuerpo queda fija en L.hitY si se sostiene, y nunca sobrepasa L.hitY
     const endY = n.holding ? L.hitY : Math.min(yHead, L.hitY);
-    const startY = yTail;
-    if (startY < endY) {
+    const minY = -bodyW / 2 - 4;
+    if (yTail < endY && endY > minY) {
       ctx.globalAlpha = failed ? 0.35 : 1;
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath();
-      ctx.arc(x, startY, bodyW / 2, Math.PI, 0); // casquete redondeado superior
-      ctx.lineTo(x + bodyW / 2, endY);
-      ctx.lineTo(x - bodyW / 2, endY);
-      ctx.closePath();
-      ctx.fill();
+      if (yTail >= minY) {
+        ctx.beginPath();
+        ctx.arc(x, yTail, bodyW / 2, Math.PI, 0); // casquete redondeado superior
+        ctx.lineTo(x + bodyW / 2, endY);
+        ctx.lineTo(x - bodyW / 2, endY);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(x - bodyW / 2, minY, bodyW, endY - minY);
+      }
     }
     const headDrawY = n.holding ? L.hitY : endY;
-    ctx.globalAlpha = failed ? 0.35 : 1;
-    ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+    if (headDrawY >= -L.size && headDrawY <= L.H + L.size) {
+      ctx.globalAlpha = failed ? 0.35 : 1;
+      ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+    }
     ctx.globalAlpha = 1;
   } else { // Upscroll
     if (yTail <= L.hitY) return;
     const endY = n.holding ? L.hitY : Math.max(yHead, L.hitY);
-    const startY = yTail;
-    if (startY > endY) {
+    const maxY = L.H + bodyW / 2 + 4;
+    if (yTail > endY && endY < maxY) {
       ctx.globalAlpha = failed ? 0.35 : 1;
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath();
-      ctx.arc(x, startY, bodyW / 2, 0, Math.PI);
-      ctx.lineTo(x - bodyW / 2, endY);
-      ctx.lineTo(x + bodyW / 2, endY);
-      ctx.closePath();
-      ctx.fill();
+      if (yTail <= maxY) {
+        ctx.beginPath();
+        ctx.arc(x, yTail, bodyW / 2, 0, Math.PI);
+        ctx.lineTo(x - bodyW / 2, endY);
+        ctx.lineTo(x + bodyW / 2, endY);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(x - bodyW / 2, endY, bodyW, maxY - endY);
+      }
     }
     const headDrawY = n.holding ? L.hitY : endY;
-    ctx.globalAlpha = failed ? 0.35 : 1;
-    ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+    if (headDrawY >= -L.size && headDrawY <= L.H + L.size) {
+      ctx.globalAlpha = failed ? 0.35 : 1;
+      ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+    }
     ctx.globalAlpha = 1;
   }
 }
@@ -172,7 +188,8 @@ export function draw(ctx, S) {
     const T = 6500, tt = (performance.now() % T) - 1000;
     for (const n of S.demo) if (n.time >= tt - 60) drawNote(ctx, L, skin, n, tt);
   } else if (engine && mode !== 'field') {
-    for (const n of engine.notes) drawNote(ctx, L, skin, n, t);
+    const svNow = engine.svMap ? svAt(engine.svMap, t) : t;
+    for (const n of engine.notes) drawNote(ctx, L, skin, n, svNow);
   }
   drawReceptors(ctx, L, skin, pressed);
   if (mode === 'play' && engine) drawHud(ctx, L, engine, t, skin, set, speedToast);

@@ -20,7 +20,10 @@ Un juego tipo **osu!mania (4K)** que corre directamente en el navegador. Elige u
 
 ## Ajustes y Opciones
 
-Velocidad de caída, volumen de música, volumen de efectos (hitsounds), oscurecer fondo (Background Dim), opacidad del campo, offset de audio (ms), video de fondo (activable/desactivable en canciones con video), dirección de caída (hacia abajo o hacia arriba) y reasignación de teclas. Todo se guarda automáticamente en el navegador (`localStorage`).
+Velocidad de caída, volumen de música, volumen de efectos (hitsounds), oscurecer fondo (Background Dim), opacidad del campo, offset de audio (ms), video de fondo y offset de video por canción (activables cuando la canción tiene video), dirección de caída (hacia abajo o hacia arriba) y reasignación de teclas. Todo se guarda automáticamente en el navegador (`localStorage`).
+
+- **Scroll Velocity (SV):** Soporta cambios dinámicos de velocidad de caída (`[TimingPoints]` heredados y cambios de BPM) igual que en osu!mania.
+- **Agregar video a cualquier canción:** Aunque una canción originalmente no tenga video, puedes colocar un archivo `video.mp4` en su carpeta (o registrarlo con `video:` en `songs.js`) y sincronizarlo con **Offset video** desde la pantalla de ajustes.
 
 ---
 
@@ -98,41 +101,77 @@ node check-songs.mjs
    - **Dificultades:** It's Easy!, It's Normal!, It's Johno's Hard!, It's Insane!, It's me!
    - **Recursos:** Video oficial y audio original.
 
-7. **"Houkago Mermaid" (放課後マーメイド)**
-   - **Artista:** Shigure Ui (しぐれうい)
-   - **Mapeador:** [Ainer](https://osu.ppy.sh/beatmapsets/2551742#mania/5661343)
-   - **Dificultades:** The Title is After School Mermaid
-   - **Recursos:** MV original y audio oficial.
+7. **"Serenade (TV Size)" (セレナーデ)**
+   - **Artista:** natori (なとり)
+   - **Mapeador:** [kekou](https://osu.ppy.sh/beatmapsets/2497243#mania/5490731)
+   - **Dificultad:** Insane
+   - **Recursos:** Video oficial animado (convertido a MP4), audio oficial e ilustración de portada.
 
-8. **"Wishing Umbrella"**
-   - **Artista:** Shigure Ui (しぐれうい)
-   - **Mapeador:** [Gsuncraft](https://osu.ppy.sh/beatmapsets/2563159#mania/5878157)
-   - **Dificultades:** Insane, AelSan's Umbrella and You Daisuki
-   - **Recursos:** Video musical original y fondo por Gsuncraft.
+8. **"Connect (TV Size)" (コネクト)**
+   - **Artista:** ClariS
+   - **Mapeador:** [AnatharaX](https://osu.ppy.sh/beatmapsets/2057392#mania/4299424)
+   - **Dificultades:** Beginnings, Einen's Normal, Hard
+   - **Recursos:** Audio oficial e ilustración de portada.
 
-9. **"Shinkakei Sketch" (シンカケイ・スケッチ)**
-   - **Artista:** Shigure Ui (しぐれうい)
-   - **Mapeador:** [[GB]AelSan](https://osu.ppy.sh/beatmapsets/1809475#mania/3711737)
-   - **Dificultades:** kira-kira days (Collab with Hylotl)
-   - **Recursos:** Audio oficial e ilustración oficial.
+9. **"Cubibibibism"**
+   - **Artista:** Sasuke Haraguchi
+   - **Mapeador:** [ManuzZ](https://osu.ppy.sh/beatmapsets/2243667#mania/4769410)
+   - **Dificultades:** INTERNET ANGEL, OVERDOSE (SV)
+   - **Recursos:** Video musical de fondo (MP4), audio oficial e ilustración.
 
-10. **"UNA ALARM"**
+10. **"Cherry Pop feat. Hatsune Miku" (チェリーポップ)**
+    - **Artista:** DECO*27 feat. 初音ミク
+    - **Mapeador:** [DenYi](https://osu.ppy.sh/beatmapsets/2416410#mania/5252796)
+    - **Dificultades:** EASY?, ArtZone's NORMAL?, HARD?, SUKI SUKI?
+    - **Recursos:** Video oficial (convertido a MP4), audio oficial y fondos por dificultad (`BG.jpg` / `BG2.jpg`).
+
+11. **"Houkago Mermaid" (放課後マーメイド)**
+    - **Artista:** Shigure Ui (しぐれうい)
+    - **Mapeador:** [Ainer](https://osu.ppy.sh/beatmapsets/2551742#mania/5661343)
+    - **Dificultades:** The Title is After School Mermaid
+    - **Recursos:** MV original y audio oficial.
+
+12. **"Wishing Umbrella"**
+    - **Artista:** Shigure Ui (しぐれうい)
+    - **Mapeador:** [Gsuncraft](https://osu.ppy.sh/beatmapsets/2563159#mania/5878157)
+    - **Dificultades:** Insane, AelSan's Umbrella and You Daisuki
+    - **Recursos:** Video musical original y fondo por Gsuncraft.
+
+13. **"Shinkakei Sketch" (シンカケイ・スケッチ)**
+    - **Artista:** Shigure Ui (しぐれうい)
+    - **Mapeador:** [[GB]AelSan](https://osu.ppy.sh/beatmapsets/1809475#mania/3711737)
+    - **Dificultades:** kira-kira days (Collab with Hylotl)
+    - **Recursos:** Audio oficial e ilustración oficial.
+
+14. **"Catcher in the Ui"**
+    - **Artista:** Shigure Ui (しぐれうい)
+    - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2274474#mania/4847385)
+    - **Dificultades:** Waiting in the Wheat Field | Toko's Hard, Catch Ui or Lose Her Forever! | Insane
+    - **Recursos:** Video oficial animado (MP4), audio oficial y set completo de percusión/hitsounds personalizados.
+
+15. **"God-ish" (神っぽいな)**
+    - **Artista:** Inuyama Tamaki x Shigure Ui (犬山たまき×しぐれうい)
+    - **Mapeador:** [Reihynn](https://osu.ppy.sh/beatmapsets/1913012#mania/3946162)
+    - **Dificultades:** SV God, Ainer's LN God, 2nil's Rice God
+    - **Recursos:** Audio oficial y fondos distintos por dificultad (`godish.jpg`, `tamaki-god.jpg`, `ui-god.jpg`).
+
+16. **"adrenaline!!!"**
+    - **Artista:** Shigure Ui & Oozora Subaru (しぐれうい & 大空スバル)
+    - **Mapeador:** [Ainer](https://osu.ppy.sh/beatmapsets/1573387#mania/3212586)
+    - **Dificultades:** Syma's charge!!!, rush!!!
+    - **Recursos:** Audio oficial e ilustración.
+
+17. **"UNA ALARM"**
     - **Artista:** Maro Note (feat. Otomachi Una)
     - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2543663#mania/5633120)
     - **Dificultades:** How to wake up (Advanced, Another, Hyper, Intermediate method)
     - **Recursos:** Video oficial y audio.
 
-11. **"Idol" (アイドル)**
+18. **"Idol" (アイドル)**
     - **Artista:** YOASOBI
     - **Mapeador:** [Akasha-](https://osu.ppy.sh/beatmapsets/1982752#mania/4117650)
     - **Dificultades:** Easy, Normal, CS' Hard, CS' Insane, (L)ove (I)n (E)ternity
     - **Recursos:** Video oficial (Oshi no Ko / Doga Kobo), fondos BG1 a BG5 por dificultad y hitsounds personalizados.
-
-12. **"Catcher in the Ui"**
-    - **Artista:** Shigure Ui (しぐれうi)
-    - **Mapeador:** [Karin-](https://osu.ppy.sh/beatmapsets/2274474#mania/4847385)
-    - **Dificultades:** Waiting in the Wheat Field | Toko's Hard, Catch Ui or Lose Her Forever! | Insane
-    - **Recursos:** Video oficial animado (MP4), audio oficial y set completo de percusión/hitsounds personalizados.
 
 ---
 

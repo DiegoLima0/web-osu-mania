@@ -445,10 +445,41 @@ function updateBackground() {
   }
 }
 
+async function detectSongVideo(s, chartList) {
+  if (s.video || s._videoChecked) return;
+  s._videoChecked = true;
+  const candidates = [];
+  for (const c of chartList || []) {
+    if (c?.meta?.video && /\.(mp4|webm)$/i.test(c.meta.video) && !candidates.includes(c.meta.video)) {
+      candidates.push(c.meta.video);
+    }
+  }
+  for (const name of ['video.mp4', 'Video.mp4']) {
+    if (!candidates.includes(name)) candidates.push(name);
+  }
+  for (const name of candidates) {
+    try {
+      const res = await fetch(url(s, name), { method: 'HEAD' });
+      if (res.ok) {
+        s.video = name;
+        const idx = SONGS.indexOf(s);
+        const btnSpan = idx >= 0 && songButtons[idx] ? songButtons[idx].querySelector('.song-info span') : null;
+        if (btnSpan && !btnSpan.innerHTML.includes('· video')) {
+          btnSpan.innerHTML += ' · video';
+        }
+        return;
+      }
+    } catch {}
+  }
+}
+
 async function openSong(s) {
   song = s; initAudioCtx();
   $('loading').classList.remove('hidden');
-  try { charts = await loadCharts(s); } catch (e) { console.error(e); charts = []; }
+  try {
+    charts = await loadCharts(s);
+    await detectSongVideo(s, charts);
+  } catch (e) { console.error(e); charts = []; }
   $('loading').classList.add('hidden');
   if (!charts.length) { alert('No se encontraron dificultades 4K para esta canción. Revisa songs.js y las rutas.'); return; }
   chartIdx = 0; videoFailed = false;
@@ -479,17 +510,40 @@ function renderDiffs() {
 // ---------- Video de fondo ----------
 const videoUsable = () => !!(song && song.video && !videoFailed);
 const videoOn = () => videoUsable() && set.video;
+const getVideoOffset = () => {
+  const base = (song && typeof song.videoOffset === 'number')
+    ? song.videoOffset
+    : (charts[chartIdx]?.meta?.videoOffset || 0);
+  const custom = (song && set.videoOffsets && typeof set.videoOffsets[song.id] === 'number')
+    ? set.videoOffsets[song.id]
+    : 0;
+  return base + custom;
+};
 vid.onerror = () => { if (vid.getAttribute('src')) { videoFailed = true; syncVideoUI(); } };
 function syncVideoSrc() {
   if (!videoOn()) return;
   const src = url(song, song.video);
   if (vid.getAttribute('data-src') !== src) { vid.setAttribute('data-src', src); vid.src = src; vid.load(); }
 }
-function syncVideoUI() { $('row-video').hidden = !videoUsable(); } // sin video: la opción desaparece
+function syncVideoUI() {
+  const usable = videoUsable();
+  $('row-video').hidden = !usable; // sin video: la opción desaparece
+  const offsetRow = $('row-video-offset');
+  if (offsetRow) {
+    offsetRow.hidden = !usable || !set.video;
+    if (usable && song) {
+      const val = (set.videoOffsets && set.videoOffsets[song.id]) || 0;
+      const inp = offsetRow.querySelector('input');
+      const out = offsetRow.querySelector('output');
+      if (inp) inp.value = val;
+      if (out) out.textContent = `${val > 0 ? '+' : ''}${val} ms`;
+    }
+  }
+}
 function stopVideo() { vid.pause(); vid.style.opacity = 0; }
 function syncVideo(raw) {
   if (!videoOn() || !vid.readyState) { vid.style.opacity = 0; return; }
-  const vt = (raw - (charts[chartIdx].meta.videoOffset || 0)) / 1000;
+  const vt = (raw - getVideoOffset()) / 1000;
   if (vt < 0 || vt > vid.duration) { vid.style.opacity = 0; if (!vid.paused) vid.pause(); return; }
   vid.style.opacity = 1;
   if (vid.paused) { vid.currentTime = vt; vid.play().catch(() => {}); }
@@ -667,7 +721,21 @@ settingSyncs.get('musicVol').push(() => {
   const row = document.createElement('div'); row.className = 'row check'; row.id = 'row-video'; row.hidden = true;
   row.innerHTML = `<label><span>Video de fondo</span><input type="checkbox"></label>`;
   const cb = row.querySelector('input'); cb.checked = set.video;
-  cb.onchange = () => { set.video = cb.checked; saveSettings(set); syncVideoSrc(); cb.blur(); };
+  cb.onchange = () => { set.video = cb.checked; saveSettings(set); syncVideoUI(); syncVideoSrc(); cb.blur(); };
+  $('settings-rows').append(row);
+}
+{
+  const row = document.createElement('div'); row.className = 'row'; row.id = 'row-video-offset'; row.hidden = true;
+  row.innerHTML = `<label>Offset video<output>0 ms</output></label><input type="range" autocomplete="off" min="-10000" max="10000" step="50" value="0">`;
+  const inp = row.querySelector('input'), out = row.querySelector('output');
+  inp.oninput = () => {
+    if (!song) return;
+    const v = parseInt(inp.value, 10) || 0;
+    if (!set.videoOffsets || typeof set.videoOffsets !== 'object') set.videoOffsets = {};
+    set.videoOffsets[song.id] = v;
+    saveSettings(set);
+    out.textContent = `${v > 0 ? '+' : ''}${v} ms`;
+  };
   $('settings-rows').append(row);
 }
 {
@@ -707,7 +775,7 @@ async function startGame() {
   try {
     initAudioCtx(); stopPreview();
     const chart = charts[chartIdx];
-    engine = new Engine(chart.notes, chart.od, chart.keys);
+    engine = new Engine(chart.notes, chart.od, chart.keys, chart.svMap);
     audio = getAudio(song); audio.onended = null; audio.pause(); audio.currentTime = 0; applyVisuals();
     const waitFor = (el, ev, ok) => new Promise((res) => {
       if (ok()) return res();

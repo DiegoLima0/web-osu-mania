@@ -30,43 +30,49 @@ for (let i = 0; i < SONGS.length; i++) {
     continue;
   }
 
+  const diskFiles = fs.readdirSync(folderPath);
+  const diskSet = new Set(diskFiles);
+
+  for (const df of diskFiles) {
+    if (/\.(avi|mkv|flv)$/i.test(df)) {
+      issues.push(`⚠️ Hay un video no compatible sobrante en la carpeta: "${df}" (conviértelo o elimínalo).`);
+    }
+  }
+
   // Verificar audio
   if (!s.audio) {
     issues.push(`❌ Falta definir el archivo de audio en songs.js`);
   } else {
     const audioPath = path.join(folderPath, s.audio);
-    if (!fs.existsSync(audioPath)) {
-      issues.push(`❌ El archivo de audio "${s.audio}" no existe.`);
+    if (!diskSet.has(s.audio)) {
+      issues.push(`❌ El archivo de audio "${s.audio}" no existe o no coincide en mayúsculas/minúsculas.`);
     } else {
       const ext = path.extname(s.audio).toLowerCase();
       if (!['.mp3', '.ogg', '.wav'].includes(ext)) {
         issues.push(`⚠️ El formato de audio "${ext}" puede no ser compatible con todos los navegadores.`);
       }
+      if (!fs.existsSync(audioPath)) issues.push(`❌ No se puede leer "${s.audio}".`);
     }
   }
 
   // Verificar fondo
   if (!s.background) {
     issues.push(`❌ Falta definir la imagen de fondo en songs.js`);
-  } else {
-    const bgPath = path.join(folderPath, s.background);
-    if (!fs.existsSync(bgPath)) {
-      issues.push(`❌ La imagen de fondo "${s.background}" no existe.`);
-    }
+  } else if (!diskSet.has(s.background)) {
+    issues.push(`❌ La imagen de fondo "${s.background}" no existe o no coincide en mayúsculas/minúsculas.`);
   }
 
   // Verificar hitsound
   const hitsound = s.hitsound || 'soft-hitnormal.wav';
-  const hitPath = path.join(folderPath, hitsound);
-  if (!fs.existsSync(hitPath)) {
-    issues.push(`⚠️ No se encontró "${hitsound}" (se recomienda tener sonido base).`);
+  if (!diskSet.has(hitsound)) {
+    issues.push(`⚠️ No se encontró "${hitsound}" con ese nombre exacto (se recomienda tener sonido base).`);
   }
 
   // Verificar video (opcional)
   if (s.video) {
     const vidPath = path.join(folderPath, s.video);
-    if (!fs.existsSync(vidPath)) {
-      issues.push(`❌ El video configurado "${s.video}" no existe en la carpeta.`);
+    if (!diskSet.has(s.video)) {
+      issues.push(`❌ El video configurado "${s.video}" no existe o no coincide en mayúsculas/minúsculas.`);
     } else {
       const ext = path.extname(s.video).toLowerCase();
       if (ext === '.avi' || ext === '.mkv' || ext === '.flv') {
@@ -77,6 +83,18 @@ for (let i = 0; i < SONGS.length; i++) {
         issues.push(`⚠️ El video pesa ${sizeMB.toFixed(1)} MB (límite de GitHub: 100 MB).`);
       }
     }
+  } else {
+    const foundMp4 = diskFiles.find((f) => /\.(mp4|webm)$/i.test(f));
+    if (foundMp4) {
+      const sizeMB = fs.statSync(path.join(folderPath, foundMp4)).size / (1024 * 1024);
+      if (sizeMB > 95) {
+        issues.push(`⚠️ Se detectó "${foundMp4}", pero pesa ${sizeMB.toFixed(1)} MB (límite de GitHub: 100 MB).`);
+      } else if (foundMp4 !== 'video.mp4' && foundMp4 !== 'Video.mp4') {
+        issues.push(`💡 Se detectó "${foundMp4}" sin registrar en songs.js. Renómbralo a "video.mp4" o añade: video: '${foundMp4}', en songs.js.`);
+      } else {
+        console.log(`   💡 "${s.title}" tiene "${foundMp4}" (se detectará automáticamente, o añade video: '${foundMp4}' en songs.js).`);
+      }
+    }
   }
 
   // Verificar dificultades (.osu)
@@ -85,8 +103,8 @@ for (let i = 0; i < SONGS.length; i++) {
   } else {
     for (const c of s.charts) {
       const chartPath = path.join(folderPath, c);
-      if (!fs.existsSync(chartPath)) {
-        issues.push(`❌ No existe el mapa: "${c}"`);
+      if (!diskSet.has(c)) {
+        issues.push(`❌ No existe el mapa (o no coincide en mayúsculas/minúsculas): "${c}"`);
       } else {
         try {
           const text = fs.readFileSync(chartPath, 'utf8');
@@ -95,6 +113,11 @@ for (let i = 0; i < SONGS.length; i++) {
             issues.push(`⚠️ "${c}" no es osu!mania (Modo: ${parsed.meta.mode}). El juego lo ignorará.`);
           } else if (parsed.keys !== 4) {
             issues.push(`⚠️ "${c}" tiene ${parsed.keys} teclas (solo se soporta 4K). El juego lo ignorará.`);
+          } else if (parsed.notes.length === 0) {
+            issues.push(`❌ "${c}" tiene 0 notas (dificultad vacía / WIP). Quítala de songs.js para evitar errores al jugar.`);
+          }
+          if (parsed.meta.background && !diskSet.has(parsed.meta.background)) {
+            issues.push(`⚠️ El fondo de la dificultad "${c}" ("${parsed.meta.background}") no existe en disco con ese nombre exacto.`);
           }
         } catch (e) {
           issues.push(`❌ Error al leer el mapa "${c}": ${e.message}`);
@@ -158,7 +181,11 @@ if (!songCandidateFolders.length) {
         if (parsed.meta.creator) detectedMapper = parsed.meta.creator;
 
         if (parsed.meta.mode === 3 && parsed.keys === 4) {
-          valid4kCharts.push({ file: osuFile, version: parsed.meta.version, notes: parsed.notes.length });
+          if (parsed.notes.length > 0) {
+            valid4kCharts.push({ file: osuFile, version: parsed.meta.version, notes: parsed.notes.length });
+          } else {
+            ignoredCharts.push({ file: osuFile, reason: '0 notas / WIP' });
+          }
         } else {
           const modeName = parsed.meta.mode === 0 ? 'Standard' : parsed.meta.mode === 1 ? 'Taiko' : parsed.meta.mode === 2 ? 'Catch' : `Mania ${parsed.keys}K`;
           ignoredCharts.push({ file: osuFile, reason: modeName });
