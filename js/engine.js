@@ -24,14 +24,11 @@ export function judgeTap(delta, w) {
   return 'miss';
 }
 
-// Nota larga: un solo juicio según el error de la cabeza (h) y el error combinado cabeza+cola.
-export function judgeHold(h, tail, w) {
-  const c = h + tail;
-  if (h <= w.max * 1.2 && c <= w.max * 2.4) return 'max';
-  if (h <= w[300] * 1.1 && c <= w[300] * 2.2) return '300';
-  if (h <= w[200] && c <= w[200] * 2) return '200';
-  if (h <= w[100] && c <= w[100] * 2) return '100';
-  return '50';
+// Cola de nota larga: en osu!mania la ventana de liberación es 1.5x más permisiva.
+export function judgeRelease(delta, w) {
+  const a = Math.abs(delta) / 1.5;
+  for (const g of GRADES.slice(0, 5)) if (a <= w[g]) return g;
+  return 'miss';
 }
 
 export class Engine {
@@ -39,15 +36,19 @@ export class Engine {
     this.w = windows(od);
     this.keys = keys;
     this.svMap = svMap;
-    this.notes = notes.map((n) => ({ ...n, head: null, h: 0, holding: false, broken: false, done: false, touched: false }));
+    // Intervalo de ticks de combo mientras se mantiene una nota larga (~medio beat en osu!mania)
+    const baseBL = svMap && svMap.baseBeatLength ? svMap.baseBeatLength : 400;
+    this.tickInterval = Math.max(120, Math.min(250, baseBL / 2));
+    this.notes = notes.map((n) => ({ ...n, head: null, h: 0, holding: false, broken: false, done: false, touched: false, nextTick: 0 }));
     this.cols = Array.from({ length: keys }, () => []);
     this.notes.forEach((n) => this.cols[n.col].push(n));
     this.ptr = Array(keys).fill(0);
     this.holdingNote = Array(keys).fill(null);
     this.keyDown = Array(keys).fill(false);
-    this.pending = []; // notas largas rotas esperando su juicio final
+    this.pending = []; // notas largas rotas esperando el juicio de su cola
     this.counts = Object.fromEntries(GRADES.map((g) => [g, 0]));
-    this.total = this.notes.length; // cada nota larga cuenta como UNA, igual que osu!
+    // Cada nota normal = 1 juicio; cada nota larga = 2 juicios (cabeza + cola, como osu!mania)
+    this.total = this.notes.reduce((sum, n) => sum + (n.isLN ? 2 : 1), 0) || 1;
     this.judged = 0; this.score = 0; this.accPoints = 0; this.bonus = 100;
     this.combo = 0; this.maxCombo = 0;
     this.last = null;
@@ -74,14 +75,20 @@ export class Engine {
     let n;
     while ((n = this.advance(col)) && t - n.time > this.w[50]) {
       n.head = 'miss';
-      if (n.isLN) { n.broken = true; this.pending.push(n); }
-      else { n.done = true; this.record('miss', t); }
+      if (n.isLN) {
+        n.broken = true;
+        this.pending.push(n);
+        this.record('miss', t);
+      } else {
+        n.done = true;
+        this.record('miss', t);
+      }
     }
   }
 
   touchPending(t) {
     for (const n of this.pending) {
-      if (this.keyDown[n.col] && t >= n.end - this.w[50] && t <= n.end + this.w[100]) n.touched = true;
+      if (this.keyDown[n.col] && t >= n.end - this.w[50] * 1.5 && t <= n.end + this.w[100] * 1.5) n.touched = true;
     }
   }
 
@@ -97,43 +104,69 @@ export class Engine {
     const g = judgeTap(delta, this.w);
     n.head = g; n.h = Math.abs(delta);
     if (n.isLN) {
-      if (g === 'miss') { n.broken = true; this.pending.push(n); return null; }
-      n.holding = true; this.holdingNote[col] = n; return n;
+      if (g === 'miss') {
+        n.broken = true;
+        this.pending.push(n);
+        this.record('miss', t);
+        return null;
+      }
+      // Registra inmediatamente la cabeza (muestra juicio + suma combo) y comienza a sostener
+      this.record(g, t);
+      n.holding = true;
+      n.nextTick = n.time + this.tickInterval;
+      this.holdingNote[col] = n;
+      return n;
     }
     n.done = true; this.record(g, t);
     return g === 'miss' ? null : n;
   }
 
-  // Devuelve la nota si se completó una nota larga (para el sonido) o null.
+  // Devuelve la nota si se completó la cola de una nota larga (para el sonido) o null.
   release(col, t) {
     this.keyDown[col] = false;
     const n = this.holdingNote[col];
     if (!n) return null;
     this.holdingNote[col] = null; n.holding = false;
     const early = n.end - t;
-    if (early > this.w[50]) { n.broken = true; this.pending.push(n); return null; } // soltada en el cuerpo
-    // En osu!mania ScoreV1 soltar después del final no penaliza con miss
-    const tailErr = early < 0 ? 0 : early;
-    const g = judgeHold(n.h, tailErr, this.w);
-    n.done = true; this.record(g, t);
-    return n;
+    if (early > this.w[50] * 1.5) {
+      // Soltada demasiado pronto antes de la cola: rompe combo y espera el fin en pending
+      n.broken = true;
+      this.combo = 0;
+      this.bonus = 0;
+      this.pending.push(n);
+      return null;
+    }
+    const g = judgeRelease(t - n.end, this.w);
+    n.done = true;
+    this.record(g, t);
+    return g === 'miss' ? null : n;
   }
 
   update(t) {
     for (let c = 0; c < this.keys; c++) {
       this.expire(c, t);
       const h = this.holdingNote[c];
-      if (h && t - h.end > this.w[50]) { // mantenida hasta el final: completa la nota con éxito (como osu!mania)
-        this.holdingNote[c] = null; h.holding = false;
-        const g = judgeHold(h.h, 0, this.w);
-        h.done = true; this.record(g, t);
+      if (h) {
+        // Sumar ticks de combo mientras mantiene la nota larga presionada (como osu!mania)
+        while (t >= h.nextTick && h.nextTick < h.end - 30) {
+          this.combo++;
+          this.maxCombo = Math.max(this.maxCombo, this.combo);
+          h.nextTick += this.tickInterval;
+        }
+        // Si mantiene presionada la tecla demasiado tiempo pasada la cola sin soltar:
+        // En osu!mania ScoreV1 penaliza la cola con 50 (Meh) en lugar de regalar MAX.
+        if (t - h.end > this.w[50] * 1.5) {
+          this.holdingNote[c] = null; h.holding = false;
+          h.done = true;
+          this.record('50', t);
+        }
       }
     }
     this.touchPending(t);
     // Una nota larga rota se juzga al cerrarse la ventana de su cola:
-    // MEH si la tecla estuvo presionada en esa ventana, MISS si no.
+    // MEH (50) si volvió a mantenerla en esa ventana, MISS si no.
     this.pending = this.pending.filter((n) => {
-      if (t <= n.end + this.w[100]) return true;
+      if (t <= n.end + this.w[100] * 1.5) return true;
       n.done = true; this.record(n.touched ? '50' : 'miss', t);
       return false;
     });

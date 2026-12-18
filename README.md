@@ -32,8 +32,8 @@ Velocidad de caída, volumen de música, volumen de efectos (hitsounds), oscurec
 Sigue las reglas oficiales de **osu!mania (ScoreV1)**:
 - Máximo **1.000.000 de puntos** (500.000 puntos base + 500.000 puntos de bono que se reinician al cometer un Miss).
 - Niveles de precisión: **MAX**, **300**, **200**, **100**, **50** y **Miss**.
-- Las notas largas (LN) se evalúan como un único juicio según la precisión de la cabeza y la cola.
-- Gráficos de juicio posicionados por encima del contador de combo para óptima visibilidad.
+- Las notas largas (LN) evalúan tanto la precisión al presionar la cabeza como al soltar la cola (con ticks de combo mientras se mantienen presionadas, igual que en osu!mania).
+- Gráficos de juicio animados posicionados por encima del contador de combo para óptima visibilidad.
 
 ---
 
@@ -111,7 +111,7 @@ node check-songs.mjs
    - **Artista:** ClariS
    - **Mapeador:** [AnatharaX](https://osu.ppy.sh/beatmapsets/2057392#mania/4299424)
    - **Dificultades:** Beginnings, Einen's Normal, Hard
-   - **Recursos:** Audio oficial e ilustración de portada.
+   - **Recursos:** Video de fondo (MP4), audio oficial e ilustración de portada.
 
 9. **"Cubibibibism"**
    - **Artista:** Sasuke Haraguchi
@@ -153,13 +153,13 @@ node check-songs.mjs
     - **Artista:** Inuyama Tamaki x Shigure Ui (犬山たまき×しぐれうい)
     - **Mapeador:** [Reihynn](https://osu.ppy.sh/beatmapsets/1913012#mania/3946162)
     - **Dificultades:** SV God, Ainer's LN God, 2nil's Rice God
-    - **Recursos:** Audio oficial y fondos distintos por dificultad (`godish.jpg`, `tamaki-god.jpg`, `ui-god.jpg`).
+    - **Recursos:** Video de fondo (MP4), audio oficial y fondos distintos por dificultad (`godish.jpg`, `tamaki-god.jpg`, `ui-god.jpg`).
 
 16. **"adrenaline!!!"**
     - **Artista:** Shigure Ui & Oozora Subaru (しぐれうい & 大空スバル)
     - **Mapeador:** [Ainer](https://osu.ppy.sh/beatmapsets/1573387#mania/3212586)
     - **Dificultades:** Syma's charge!!!, rush!!!
-    - **Recursos:** Audio oficial e ilustración.
+    - **Recursos:** Video de fondo (MP4), audio oficial e ilustración.
 
 17. **"UNA ALARM"**
     - **Artista:** Maro Note (feat. Otomachi Una)

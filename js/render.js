@@ -20,6 +20,7 @@ export function loadSkin(base = 'skin/') {
       miss: load('miss.png'),
     },
     crop: new Map(),
+    tinted: new Map(),
   };
   // Las imágenes de tecla tienen espacio transparente: se recorta a la parte visible
   [...skin.key, ...skin.keyDown].forEach((img) => { img.onload = () => skin.crop.set(img, cropBox(img)); });
@@ -68,16 +69,54 @@ export function layout(W, H, set) {
 const yAt = (L, svTarget, svNow) => L.hitY - L.dir * (svTarget - svNow) * L.pxPerMs;
 const cx = (L, col) => L.x0 + col * (L.laneW + (L.colGap || 0)) + L.laneW / 2;
 
-function drawNote(ctx, L, skin, n, svNow) {
+function getNoteSprite(skin, col, color) {
+  const img = skin.notes[col];
+  if (!color || !img || !img.complete || !img.naturalWidth) return img;
+  const key = `${col}:${color}`;
+  if (skin.tinted.has(key)) return skin.tinted.get(key);
+  try {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    skin.tinted.set(key, c);
+    return c;
+  } catch {
+    return img;
+  }
+}
+
+function hexToRgba(hex, alpha) {
+  if (!hex || hex[0] !== '#' || (hex.length !== 7 && hex.length !== 4)) return `rgba(255,255,255,${alpha})`;
+  let r, gg, b;
+  if (hex.length === 4) {
+    r = parseInt(hex[1] + hex[1], 16);
+    gg = parseInt(hex[2] + hex[2], 16);
+    b = parseInt(hex[3] + hex[3], 16);
+  } else {
+    r = parseInt(hex.slice(1, 3), 16);
+    gg = parseInt(hex.slice(3, 5), 16);
+    b = parseInt(hex.slice(5, 7), 16);
+  }
+  return `rgba(${r},${gg},${b},${alpha})`;
+}
+
+function drawNote(ctx, L, skin, n, svNow, noteColors) {
   const x = cx(L, n.col), bodyW = Math.round(L.size * 0.82);
   const failed = n.broken || n.head === 'miss';
+  const color = noteColors && noteColors[n.col];
+  const sprite = getNoteSprite(skin, n.col, color);
   const svHead = n.svTime !== undefined ? n.svTime : n.time;
   if (!n.isLN) {
     if (n.done && !failed) return;
     const y = yAt(L, svHead, svNow);
     if (y < -L.size || y > L.H + L.size) return;
     ctx.globalAlpha = failed ? 0.35 : 1;
-    ctx.drawImage(skin.notes[n.col], x - L.size / 2, y - L.size / 2, L.size, L.size);
+    ctx.drawImage(sprite, x - L.size / 2, y - L.size / 2, L.size, L.size);
     ctx.globalAlpha = 1;
     return;
   }
@@ -85,6 +124,7 @@ function drawNote(ctx, L, skin, n, svNow) {
   const svTail = n.svEnd !== undefined ? n.svEnd : n.end;
   const yTail = yAt(L, svTail, svNow);
   const yHead = yAt(L, svHead, svNow);
+  const bodyColor = hexToRgba(color, 0.88);
 
   if (L.dir === 1) { // Caída hacia abajo (Downscroll)
     // Si la cola ya llegó o pasó la línea de juicio, la nota terminó
@@ -94,7 +134,7 @@ function drawNote(ctx, L, skin, n, svNow) {
     const minY = -bodyW / 2 - 4;
     if (yTail < endY && endY > minY) {
       ctx.globalAlpha = failed ? 0.35 : 1;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillStyle = bodyColor;
       if (yTail >= minY) {
         ctx.beginPath();
         ctx.arc(x, yTail, bodyW / 2, Math.PI, 0); // casquete redondeado superior
@@ -109,7 +149,7 @@ function drawNote(ctx, L, skin, n, svNow) {
     const headDrawY = n.holding ? L.hitY : endY;
     if (headDrawY >= -L.size && headDrawY <= L.H + L.size) {
       ctx.globalAlpha = failed ? 0.35 : 1;
-      ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+      ctx.drawImage(sprite, x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
     }
     ctx.globalAlpha = 1;
   } else { // Upscroll
@@ -118,7 +158,7 @@ function drawNote(ctx, L, skin, n, svNow) {
     const maxY = L.H + bodyW / 2 + 4;
     if (yTail > endY && endY < maxY) {
       ctx.globalAlpha = failed ? 0.35 : 1;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillStyle = bodyColor;
       if (yTail <= maxY) {
         ctx.beginPath();
         ctx.arc(x, yTail, bodyW / 2, 0, Math.PI);
@@ -133,7 +173,7 @@ function drawNote(ctx, L, skin, n, svNow) {
     const headDrawY = n.holding ? L.hitY : endY;
     if (headDrawY >= -L.size && headDrawY <= L.H + L.size) {
       ctx.globalAlpha = failed ? 0.35 : 1;
-      ctx.drawImage(skin.notes[n.col], x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
+      ctx.drawImage(sprite, x - L.size / 2, headDrawY - L.size / 2, L.size, L.size);
     }
     ctx.globalAlpha = 1;
   }
@@ -186,10 +226,10 @@ export function draw(ctx, S) {
   if (mode === 'preview') {
     // Demostración de velocidad en la pantalla previa
     const T = 6500, tt = (performance.now() % T) - 1000;
-    for (const n of S.demo) if (n.time >= tt - 60) drawNote(ctx, L, skin, n, tt);
+    for (const n of S.demo) if (n.time >= tt - 60) drawNote(ctx, L, skin, n, tt, set?.noteColors);
   } else if (engine && mode !== 'field') {
     const svNow = engine.svMap ? svAt(engine.svMap, t) : t;
-    for (const n of engine.notes) drawNote(ctx, L, skin, n, svNow);
+    for (const n of engine.notes) drawNote(ctx, L, skin, n, svNow, set?.noteColors);
   }
   drawReceptors(ctx, L, skin, pressed);
   if (mode === 'play' && engine) drawHud(ctx, L, engine, t, skin, set, speedToast);
@@ -258,21 +298,43 @@ function drawHud(ctx, L, engine, t, skin, set, speedToast) {
   const stageCenter = L.x0 + L.fieldW / 2;
   ctx.textAlign = 'center';
 
-  // Juicio por cada nota (colocado ARRIBA del combo, tamaño grande y vistoso)
+  // Juicio por cada nota (animación tipo skin osu!mania: nace pequeño -> crece rápido -> se achica y desaparece)
   const j = engine.last;
-  if (j && t - j.t < 450 && t - j.t >= 0) {
+  if (j && t - j.t < 420 && t - j.t >= 0) {
     const age = t - j.t;
-    ctx.globalAlpha = 1 - age / 450;
+    let popScale = 1;
+    let alpha = 1;
+
+    if (age < 65) {
+      // Aparece pequeña (0.55x) y se agranda rápido hasta 1.24x
+      const k = 1 - Math.pow(1 - age / 65, 2);
+      popScale = 0.55 + (1.24 - 0.55) * k;
+      alpha = Math.min(1, 0.35 + (age / 35) * 0.65);
+    } else if (age < 150) {
+      // Rebote suave hasta tamaño normal (1.0x)
+      const k = (age - 65) / 85;
+      popScale = 1.24 - 0.24 * k;
+    } else if (age < 260) {
+      // Se mantiene visible reduciéndose ligeramente
+      const k = (age - 150) / 110;
+      popScale = 1.0 - 0.05 * k;
+    } else {
+      // Se achica (0.95x -> 0.5x) y desaparece
+      const k = (age - 260) / 160;
+      popScale = 0.95 - 0.45 * k;
+      alpha = Math.max(0, 1 - k);
+    }
+
+    ctx.globalAlpha = alpha;
     const jY = Math.round(130 * scale); // Arriba del combo
     const img = skin && skin.judgments ? skin.judgments[j.grade] : null;
 
     if (img && img.complete && img.naturalWidth) {
-      // Agranda más las imágenes de puntuación como pidió el usuario: 105 * scale de ancho
-      const jw = Math.round(105 * scale);
+      const jw = Math.round(105 * scale * popScale);
       const jh = Math.round(jw * (img.naturalHeight / img.naturalWidth));
       ctx.drawImage(img, stageCenter - jw / 2, jY - jh / 2, jw, jh);
     } else {
-      ctx.font = `700 ${Math.round(28 * scale)}px monospace`;
+      ctx.font = `700 ${Math.round(28 * scale * popScale)}px monospace`;
       ctx.fillStyle = GRADE_COLORS[j.grade];
       ctx.fillText(j.grade === 'max' ? '300' : j.grade === 'miss' ? 'MISS' : j.grade, stageCenter, jY);
     }

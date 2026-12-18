@@ -2,17 +2,27 @@ import { SONGS } from '../songs.js';
 import { parseOsu } from './parser.js';
 import { Engine, GRADES } from './engine.js';
 import { loadSkin, layout, draw, makeDemo } from './render.js';
-import { loadSettings, saveSettings, keyLabel } from './settings.js';
+import {
+  DEFAULT_NOTE_COLORS,
+  loadSettings,
+  saveSettings,
+  keyLabel,
+  loadScores,
+  saveScoreRecord,
+  getBestScore,
+  getSongBestRank,
+} from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game'), ctx = canvas.getContext('2d');
 const skin = loadSkin('skin/');
 const demo = makeDemo();
 const set = loadSettings();
+const scores = loadScores();
 
 let screen = 'select';          // select | ready | playing | paused | results
 let song = null, charts = [], chartIdx = 0, audio = null, engine = null, hitBuf = null, actx = null;
-let t0 = 0, audioStarted = false, pausedAt = 0, rebinding = -1;
+let t0 = 0, audioStarted = false, pausedAt = 0, rebinding = -1, leadInTimer = 0;
 const vid = $('bgvideo');
 let videoFailed = false, previewing = null, previewToken = 0, hoverTimer = 0;
 const audios = new Map(), hitBufs = new Map(), chartCache = new Map(), soundBanks = new Map();
@@ -496,15 +506,75 @@ function enterReady() {
   startPreview(song);
 }
 
+function refreshSongBadges() {
+  SONGS.forEach((s, i) => {
+    const btn = songButtons[i];
+    if (!btn) return;
+    const titleB = btn.querySelector('.song-info b');
+    if (!titleB) return;
+    const existing = titleB.querySelector('.song-rank-pill');
+    if (existing) existing.remove();
+    const best = getSongBestRank(scores, s);
+    if (best) {
+      const pill = document.createElement('span');
+      pill.className = `song-rank-pill rank-${best.rank}`;
+      pill.title = `Mejor récord local: ${String(best.score).padStart(7, '0')} (${best.acc.toFixed(2)}%)`;
+      pill.textContent = best.rank;
+      titleB.appendChild(pill);
+    }
+  });
+}
+
+function renderScoreGraphHTML(counts) {
+  if (!counts) return '';
+  const total = GRADES.reduce((sum, g) => sum + (counts[g] || 0), 0) || 1;
+  const segs = GRADES.filter((g) => (counts[g] || 0) > 0).map((g) => {
+    const pct = ((counts[g] || 0) / total) * 100;
+    return `<div class="score-seg seg-${g}" style="width:${pct.toFixed(2)}%" title="${g === 'max' ? 'MAX' : g === 'miss' ? 'Miss' : g}: ${counts[g]}"></div>`;
+  }).join('');
+  const legend = GRADES.map((g) => {
+    const label = g === 'max' ? 'MAX' : g === 'miss' ? 'Miss' : g;
+    return `<span><i class="seg-${g}"></i>${label}: ${counts[g] || 0}</span>`;
+  }).join('');
+  return `<div class="score-graph">${segs}</div><div class="score-legend">${legend}</div>`;
+}
+
 function renderDiffs() {
   $('diff-list').innerHTML = '';
   charts.forEach((c, i) => {
     const b = document.createElement('button');
     b.className = 'diff' + (i === chartIdx ? ' active' : '');
-    b.innerHTML = `<b>${c.meta.version}</b><span>${c.notes.length} notas · ${c.lnCount} largas · OD ${c.od}</span>`;
+    const best = getBestScore(scores, song.id, c.file);
+    const recLine = best
+      ? `<br>Récord: ${String(best.score).padStart(7, '0')} · ${best.acc.toFixed(2)}% · ${best.maxCombo}x`
+      : '';
+    const rankBadge = best
+      ? `<span class="diff-rank rank-${best.rank}">${best.rank}</span>`
+      : '';
+    b.innerHTML = `<div class="diff-main"><b>${c.meta.version}</b><span>${c.notes.length} notas · ${c.lnCount} largas · OD ${c.od}${recLine}</span></div>${rankBadge}`;
     b.onclick = () => { chartIdx = i; updateBackground(); renderDiffs(); };
     $('diff-list').append(b);
   });
+
+  const recBox = $('diff-record');
+  const activeChart = charts[chartIdx];
+  const activeBest = activeChart ? getBestScore(scores, song.id, activeChart.file) : null;
+  if (recBox) {
+    if (activeBest) {
+      recBox.classList.remove('hidden');
+      recBox.innerHTML = `
+        <div class="rec-head">
+          <b>Récord local (${activeBest.rank})</b>
+          <span>${String(activeBest.score).padStart(7, '0')}</span>
+        </div>
+        <div class="rec-sub">Precisión: ${activeBest.acc.toFixed(2)}% · Combo máx.: ${activeBest.maxCombo}x</div>
+        ${renderScoreGraphHTML(activeBest.counts)}
+      `;
+    } else {
+      recBox.classList.add('hidden');
+      recBox.innerHTML = '';
+    }
+  }
 }
 
 // ---------- Video de fondo ----------
@@ -739,6 +809,13 @@ settingSyncs.get('musicVol').push(() => {
   $('settings-rows').append(row);
 }
 {
+  const row = document.createElement('div'); row.className = 'row check';
+  row.innerHTML = `<label><span>Pausar al cambiar pestaña</span><input type="checkbox"></label>`;
+  const cb = row.querySelector('input'); cb.checked = !!set.pauseOnBlur;
+  cb.onchange = () => { set.pauseOnBlur = cb.checked; saveSettings(set); cb.blur(); };
+  $('settings-rows').append(row);
+}
+{
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = `<label>Dirección</label><select><option value="down">Hacia abajo</option><option value="up">Hacia arriba</option></select>`;
   const sel = row.querySelector('select'); sel.value = set.scroll;
@@ -754,7 +831,33 @@ function renderKeys() {
     $('key-row').append(b);
   });
 }
+function renderNoteColors() {
+  const container = $('note-color-row');
+  if (!container) return;
+  container.innerHTML = '';
+  set.noteColors.forEach((colHex, i) => {
+    const inp = document.createElement('input');
+    inp.type = 'color';
+    inp.className = 'note-color-input';
+    inp.value = colHex;
+    inp.title = `Color carril ${i + 1}`;
+    inp.oninput = () => {
+      set.noteColors[i] = inp.value;
+      saveSettings(set);
+    };
+    container.append(inp);
+  });
+}
+if ($('btn-reset-colors')) {
+  $('btn-reset-colors').onclick = () => {
+    set.noteColors = [...DEFAULT_NOTE_COLORS];
+    saveSettings(set);
+    renderNoteColors();
+  };
+}
 renderKeys();
+renderNoteColors();
+refreshSongBadges();
 
 // ---------- Reloj de la canción ----------
 // Se usa performance.now() (suave) corregido con audio.currentTime (que avanza a saltos).
@@ -789,6 +892,14 @@ async function startGame() {
       loadHit(song),
     ]);
     audioStarted = false; t0 = performance.now() + 2000; // 2 s de cuenta previa
+    clearTimeout(leadInTimer);
+    // Respaldo para que el audio inicie aunque el usuario cambie de pestaña durante la cuenta previa
+    leadInTimer = setTimeout(() => {
+      if (screen === 'playing' && !audioStarted && audio) {
+        audioStarted = true;
+        audio.play().catch(() => {});
+      }
+    }, 2000);
     $('loading').classList.add('hidden');
     show('playing');
   } catch (e) {
@@ -812,12 +923,14 @@ function cancelResumeCountdown() {
 }
 
 function stopAudio() {
+  clearTimeout(leadInTimer);
   cancelResumeCountdown();
   if (audio) { audio.pause(); audio.currentTime = 0; }
   stopVideo();
 }
 function pause() {
   if (screen !== 'playing') return;
+  clearTimeout(leadInTimer);
   cancelResumeCountdown();
   pausedAt = performance.now();
   audio.pause();
@@ -848,7 +961,7 @@ function resume() {
       }
       playHit(); // feedback de sonido en cada número de la cuenta
       tickIndex++;
-      resumeTimer = setTimeout(showTick, 600);
+      resumeTimer = setTimeout(showTick, 380);
     } else {
       if (cdEl) {
         cdEl.classList.add('hidden');
@@ -865,11 +978,30 @@ function resume() {
 }
 function endGame() {
   stopAudio(); const st = engine.stats();
-  $('res-rank').textContent = st.rank;
-  $('res-title').textContent = `${song.title} [${charts[chartIdx].meta.version}]`;
+  const activeChart = charts[chartIdx];
+  let isNewRecord = false;
+  if (song && activeChart) {
+    const res = saveScoreRecord(scores, song.id, activeChart.file, {
+      score: st.score,
+      acc: st.acc,
+      maxCombo: st.maxCombo,
+      rank: st.rank,
+      counts: st.counts,
+    });
+    isNewRecord = res.isNewRecord;
+    refreshSongBadges();
+  }
+  const rankEl = $('res-rank');
+  rankEl.textContent = st.rank;
+  rankEl.className = `rank-${st.rank}`;
+  const badgeEl = $('res-record-badge');
+  if (badgeEl) badgeEl.classList.toggle('hidden', !isNewRecord);
+  $('res-title').textContent = `${song.title} [${activeChart.meta.version}]`;
   $('res-score').textContent = String(st.score).padStart(7, '0');
   $('res-acc').textContent = st.acc.toFixed(2) + '%';
   $('res-combo').textContent = st.maxCombo + 'x';
+  const graphEl = $('res-graph');
+  if (graphEl) graphEl.innerHTML = renderScoreGraphHTML(st.counts);
   $('res-counts').innerHTML = GRADES.map((g) => `<div>${g === 'max' ? 'MAX' : g === 'miss' ? 'Miss' : g}: <b>${st.counts[g]}</b></div>`).join('');
   show('results');
 }
@@ -980,7 +1112,16 @@ window.addEventListener('keyup', (e) => {
   }
 });
 window.addEventListener('blur', () => {
+  if (screen === 'playing' && engine && !isResuming) {
+    for (let col = 0; col < 4; col++) {
+      if (pressed[col]) {
+        const relNote = engine.release(col, songTime());
+        if (relNote) playHit(relNote);
+      }
+    }
+  }
   pressed.fill(false);
+  if (!set.pauseOnBlur) return; // Por defecto permite seguir jugando en segundo plano
   if (isResuming) cancelResumeCountdown();
   else pause();
 });

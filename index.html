@@ -55,12 +55,18 @@
       <h4>Teclas</h4>
       <div id="key-row"></div>
       <p class="hint small">Clic en una tecla y presiona la nueva.</p>
+      <div class="section-head">
+        <h4>Color de notas</h4>
+        <button id="btn-reset-colors" class="mini-btn" type="button" title="Restaurar colores por defecto">Restaurar</button>
+      </div>
+      <div id="note-color-row"></div>
     </aside>
     <aside class="panel center" id="panel-info">
       <h2 id="info-title"></h2>
       <p id="info-meta"></p>
       <h4>Dificultad</h4>
       <div id="diff-list"></div>
+      <div id="diff-record" class="hidden"></div>
       <button id="btn-play" class="primary">Jugar</button>
       <button id="btn-back" class="ghost">← Canciones</button>
     </aside>
@@ -81,10 +87,12 @@
   <section id="screen-results" class="screen hidden overlay">
     <div class="panel results">
       <div id="res-rank">S</div>
+      <div id="res-record-badge" class="hidden">🏆 ¡Nuevo récord!</div>
       <h2 id="res-title"></h2>
       <div class="res-main"><div><span>Puntuación</span><b id="res-score"></b></div>
         <div><span>Precisión</span><b id="res-acc"></b></div>
         <div><span>Combo máx.</span><b id="res-combo"></b></div></div>
+      <div id="res-graph"></div>
       <div id="res-counts"></div>
       <button id="btn-again" class="primary">Volver a jugar</button>
       <button id="btn-songs" class="ghost">Elegir canción</button>
